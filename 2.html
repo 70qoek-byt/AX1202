@@ -86,6 +86,25 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;opacity:0;pointer-events:none;transition:.25s;z-index:99}
 .toast.show{opacity:1;transform:translateX(-50%)}
 
+/* 지뢰찾기 */
+.mine{margin-top:24px;max-width:480px;margin-inline:auto}
+.mine-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.mine-top h2{font-size:1.15rem;letter-spacing:-.02em}
+.mine-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.seg{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-weight:800;font-size:1.3rem;letter-spacing:.08em;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 12px;min-width:76px;text-align:center;color:var(--accent)}
+.face{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:1.5rem;cursor:pointer;transition:transform .12s,border-color .15s}
+.face:hover{border-color:var(--accent)} .face:active{transform:scale(.9)}
+.mine-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.hint{font-size:.8rem;color:var(--muted)}
+.mine-grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;margin-inline:auto;max-width:calc(var(--cols)*40px);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.cell{aspect-ratio:1;border:none;border-radius:6px;background:var(--accent-soft);color:var(--text);font:inherit;font-weight:800;font-size:clamp(.8rem,3.4vw,1.05rem);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .1s,transform .08s}
+.cell:hover:not(.open){background:color-mix(in srgb,var(--accent) 22%,var(--accent-soft))}
+.cell:active:not(.open){transform:scale(.9)}
+.cell.open{background:var(--bg);border:1px solid var(--line);cursor:default}
+.cell.boom{background:var(--bad-soft);border-color:var(--bad)}
+.cell.wrong{background:var(--warn-soft)}
+.n1{color:#2457ff}.n2{color:#12a150}.n3{color:#dc2626}.n4{color:#7c3aed}.n5{color:#b45309}.n6{color:#0891b2}.n7{color:#111}.n8{color:#6b7280}
+:root[data-theme="dark"] .n1{color:#6c8cff}:root[data-theme="dark"] .n7{color:#e8ecf2}
 @media(max-width:860px){
   .board{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(2,1fr)}
@@ -146,6 +165,26 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
   </div>
 
   <div class="board" id="board"></div>
+  <section class="panel mine" id="mine">
+    <div class="mine-top">
+      <h2>💣 지뢰찾기</h2>
+      <select id="mLv" aria-label="난이도">
+        <option value="easy">초급 9×9 · 지뢰 10</option>
+        <option value="mid">중급 12×12 · 지뢰 25</option>
+      </select>
+    </div>
+    <div class="mine-bar">
+      <span class="seg" id="mLeft" title="남은 지뢰">010</span>
+      <button class="face" id="mFace" type="button" aria-label="새 게임">🙂</button>
+      <span class="seg" id="mTime" title="경과 시간">000</span>
+    </div>
+    <div class="mine-tools">
+      <button class="f" id="mMode" type="button">👆 열기 모드</button>
+      <span class="hint" id="mMsg">클릭: 열기 · 우클릭/길게 누르기: 깃발</span>
+    </div>
+    <div class="mine-grid" id="mGrid"></div>
+  </section>
+
   <p class="note">데이터는 이 브라우저에만 저장됩니다. 저장소를 쓸 수 없는 환경에서는 새로고침 시 초기화됩니다.</p>
 </main>
 <div class="toast" id="toast"></div>
@@ -254,6 +293,117 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
   btn.addEventListener("click",function(){var n=root.getAttribute("data-theme")==="dark"?"light":"dark";setTheme(n);try{localStorage.setItem(TK,n)}catch(e){}});
 
   load();render();
+})();
+</script>
+<script>
+// 지뢰찾기
+(function(){
+  var LV={easy:{r:9,c:9,m:10},mid:{r:12,c:12,m:25}};
+  var cfg=LV.easy,cells=[],started=false,over=false,won=false,opened=0,flags=0,flagMode=false,time=0,timer=null,longFired=false,pressT=null;
+  var grid=document.getElementById("mGrid"),face=document.getElementById("mFace"),
+      left=document.getElementById("mLeft"),tm=document.getElementById("mTime"),
+      msg=document.getElementById("mMsg"),mode=document.getElementById("mMode"),lv=document.getElementById("mLv");
+  var HINT="클릭: 열기 · 우클릭/길게 누르기: 깃발";
+
+  function pad(n){n=Math.max(0,Math.min(999,n));return String(n).padStart(3,"0")}
+  function neighbors(i){
+    var r=Math.floor(i/cfg.c),c=i%cfg.c,out=[];
+    for(var dr=-1;dr<=1;dr++)for(var dc=-1;dc<=1;dc++){
+      if(!dr&&!dc)continue;var nr=r+dr,nc=c+dc;
+      if(nr>=0&&nr<cfg.r&&nc>=0&&nc<cfg.c)out.push(nr*cfg.c+nc);
+    }
+    return out;
+  }
+  function stopTimer(){clearInterval(timer);timer=null}
+  function reset(){
+    stopTimer();cells=[];started=false;over=false;won=false;opened=0;flags=0;time=0;
+    for(var i=0;i<cfg.r*cfg.c;i++)cells.push({m:false,o:false,f:false,n:0});
+    face.textContent="🙂";msg.textContent=HINT;draw();
+  }
+  function placeMines(safe){
+    var ban={};ban[safe]=1;neighbors(safe).forEach(function(n){ban[n]=1});
+    var pool=[];for(var i=0;i<cells.length;i++)if(!ban[i])pool.push(i);
+    for(var k=pool.length-1;k>0;k--){var j=Math.floor(Math.random()*(k+1));var t=pool[k];pool[k]=pool[j];pool[j]=t}
+    pool.slice(0,cfg.m).forEach(function(i){cells[i].m=true});
+    cells.forEach(function(c,i){c.n=neighbors(i).filter(function(n){return cells[n].m}).length});
+  }
+  function reveal(i){
+    var stack=[i];
+    while(stack.length){
+      var x=stack.pop(),c=cells[x];
+      if(c.o||c.f)continue;
+      c.o=true;opened++;
+      if(c.n===0&&!c.m)neighbors(x).forEach(function(n){if(!cells[n].o)stack.push(n)});
+    }
+  }
+  function lose(i){
+    over=true;stopTimer();cells[i].boom=true;
+    cells.forEach(function(c){if(c.m)c.o=true});
+    face.textContent="😵";msg.textContent="💥 지뢰를 밟았어요! 얼굴을 눌러 다시 시작";
+  }
+  function win(){
+    over=true;won=true;stopTimer();
+    cells.forEach(function(c){if(c.m&&!c.f){c.f=true;flags++}});
+    face.textContent="😎";msg.textContent="🎉 클리어! 기록 "+time+"초";
+  }
+  function act(i){
+    if(over)return;var c=cells[i];
+    if(flagMode){toggleFlag(i);return}
+    if(c.f||c.o)return;
+    if(!started){started=true;placeMines(i);timer=setInterval(function(){time++;tm.textContent=pad(time)},1000)}
+    if(c.m){lose(i);draw();return}
+    reveal(i);
+    if(opened===cells.length-cfg.m)win();
+    draw();
+  }
+  function toggleFlag(i){
+    if(over)return;var c=cells[i];if(c.o)return;
+    c.f=!c.f;flags+=c.f?1:-1;draw();
+  }
+  function draw(){
+    grid.style.setProperty("--cols",cfg.c);
+    var h="";
+    cells.forEach(function(c,i){
+      var cls="cell",t="";
+      if(c.o){
+        cls+=" open";
+        if(c.m){t="💣";if(c.boom)cls+=" boom"}
+        else if(c.n){t=c.n;cls+=" n"+c.n}
+      }else if(c.f){
+        t="🚩";if(over&&!won&&!c.m)cls+=" wrong";
+      }
+      h+='<button type="button" class="'+cls+'" data-i="'+i+'">'+t+'</button>';
+    });
+    grid.innerHTML=h;
+    left.textContent=pad(cfg.m-flags);tm.textContent=pad(time);
+  }
+
+  grid.addEventListener("click",function(e){
+    var b=e.target.closest(".cell");if(!b)return;
+    if(longFired){longFired=false;return}
+    act(+b.dataset.i);
+  });
+  grid.addEventListener("contextmenu",function(e){
+    e.preventDefault();var b=e.target.closest(".cell");if(b)toggleFlag(+b.dataset.i);
+  });
+  // 모바일 길게 누르기 = 깃발
+  grid.addEventListener("pointerdown",function(e){
+    longFired=false;
+    var b=e.target.closest(".cell");if(!b||e.pointerType==="mouse")return;
+    var i=+b.dataset.i;clearTimeout(pressT);
+    pressT=setTimeout(function(){longFired=true;toggleFlag(i);if(navigator.vibrate)navigator.vibrate(15)},420);
+  });
+  ["pointerup","pointermove","pointercancel","pointerleave"].forEach(function(ev){
+    grid.addEventListener(ev,function(){clearTimeout(pressT)});
+  });
+
+  face.addEventListener("click",reset);
+  lv.addEventListener("change",function(){cfg=LV[lv.value];reset()});
+  mode.addEventListener("click",function(){
+    flagMode=!flagMode;mode.textContent=flagMode?"🚩 깃발 모드":"👆 열기 모드";
+    mode.classList.toggle("on",flagMode);
+  });
+  reset();
 })();
 </script>
 </body>
