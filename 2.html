@@ -86,6 +86,25 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;opacity:0;pointer-events:none;transition:.25s;z-index:99}
 .toast.show{opacity:1;transform:translateX(-50%)}
 
+/* 로또 번호 생성기 */
+.lotto{margin-top:24px;max-width:480px;margin-inline:auto}
+.lotto .mine-top{margin-bottom:6px}
+.lotto-desc{font-size:.85rem;color:var(--muted);margin-bottom:14px}
+.lotto-ctrl{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-bottom:12px}
+.lotto-ctrl label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;font-weight:600;color:var(--muted)}
+.lotto-ctrl select,.lotto-ctrl input{width:100%}
+.lotto-btns{display:flex;gap:8px;margin-bottom:14px}
+.lotto-btns .btn{flex:1}
+.lotto-list{display:flex;flex-direction:column;gap:10px}
+.lrow{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.lrow .lab{font-weight:800;color:var(--accent);width:22px;flex:none}
+.balls{display:flex;gap:6px;flex-wrap:wrap}
+.ball{width:clamp(30px,9.5vw,40px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:clamp(.78rem,3.2vw,.98rem);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.3);box-shadow:inset 0 -3px 5px rgba(0,0,0,.2),inset 0 2px 4px rgba(255,255,255,.35);animation:ballin .35s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes ballin{from{opacity:0;transform:scale(.3) translateY(-8px)}to{opacity:1;transform:none}}
+.b1{background:#e0a800}.b2{background:#2f7be5}.b3{background:#e04848}.b4{background:#7a8594}.b5{background:#2eaa5f}
+.lotto-meta{font-size:.78rem;color:var(--muted);margin-top:12px;text-align:center}
+.lotto-err{color:var(--bad);font-size:.82rem;min-height:1.2em;margin-bottom:8px}
+
 /* 지뢰찾기 */
 .mine{margin-top:24px;max-width:480px;margin-inline:auto}
 .mine-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -183,6 +202,29 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
       <span class="hint" id="mMsg">클릭: 열기 · 우클릭/길게 누르기: 깃발</span>
     </div>
     <div class="mine-grid" id="mGrid"></div>
+  </section>
+
+  <section class="panel lotto" id="lotto">
+    <div class="mine-top"><h2>🎱 로또 번호 생성기</h2></div>
+    <p class="lotto-desc">1~45 중 6개를 무작위로 뽑아 드려요. 모든 조합의 당첨 확률은 같으니 재미로 즐겨 주세요.</p>
+    <div class="lotto-ctrl">
+      <label>게임 수
+        <select id="lCount">
+          <option value="1">1게임</option><option value="2">2게임</option><option value="3">3게임</option>
+          <option value="4">4게임</option><option value="5" selected>5게임</option>
+        </select>
+      </label>
+      <label>제외할 번호 (쉼표로 구분)
+        <input id="lExc" placeholder="예: 4, 13" inputmode="numeric" autocomplete="off">
+      </label>
+    </div>
+    <div class="lotto-err" id="lErr"></div>
+    <div class="lotto-btns">
+      <button class="btn" id="lGen" type="button">🎲 번호 생성</button>
+      <button class="btn ghost" id="lCopy" type="button">📋 복사</button>
+    </div>
+    <div class="lotto-list" id="lList"></div>
+    <div class="lotto-meta" id="lMeta"></div>
   </section>
 
   <p class="note">데이터는 이 브라우저에만 저장됩니다. 저장소를 쓸 수 없는 환경에서는 새로고침 시 초기화됩니다.</p>
@@ -404,6 +446,69 @@ input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 
     mode.classList.toggle("on",flagMode);
   });
   reset();
+})();
+</script>
+<script>
+// 로또 번호 생성기
+(function(){
+  var list=document.getElementById("lList"),err=document.getElementById("lErr"),
+      meta=document.getElementById("lMeta"),cnt=document.getElementById("lCount"),
+      exc=document.getElementById("lExc"),copyBtn=document.getElementById("lCopy"),
+      genBtn=document.getElementById("lGen");
+  var games=[],LABELS="ABCDE";
+
+  function rnd(n){
+    var a=new Uint32Array(1);
+    if(window.crypto&&crypto.getRandomValues){crypto.getRandomValues(a);return Math.floor(a[0]/4294967296*n)}
+    return Math.floor(Math.random()*n);
+  }
+  function parseExc(){
+    var s=exc.value.trim();if(!s)return {ok:true,v:[]};
+    var parts=s.split(/[\s,]+/).filter(Boolean),out=[];
+    for(var i=0;i<parts.length;i++){
+      var n=+parts[i];
+      if(!Number.isInteger(n)||n<1||n>45)return {ok:false};
+      if(out.indexOf(n)<0)out.push(n);
+    }
+    return {ok:true,v:out};
+  }
+  function pick(ex){
+    var pool=[];for(var i=1;i<=45;i++)if(ex.indexOf(i)<0)pool.push(i);
+    for(var k=0;k<6;k++){var j=k+rnd(pool.length-k);var t=pool[k];pool[k]=pool[j];pool[j]=t}
+    return pool.slice(0,6).sort(function(a,b){return a-b});
+  }
+  function cls(n){return n<=10?"b1":n<=20?"b2":n<=30?"b3":n<=40?"b4":"b5"}
+  function two(n){return n<10?"0"+n:""+n}
+
+  function generate(){
+    var p=parseExc();
+    if(!p.ok){err.textContent="제외 번호는 1~45 사이 숫자만 입력해 주세요.";return}
+    if(45-p.v.length<6){err.textContent="제외 번호가 너무 많아요. 6개 이상 남겨 주세요.";return}
+    err.textContent="";
+    games=[];var n=+cnt.value;
+    for(var g=0;g<n;g++)games.push(pick(p.v));
+    list.innerHTML=games.map(function(nums,gi){
+      return '<div class="lrow"><span class="lab">'+LABELS[gi]+'</span><div class="balls">'+
+        nums.map(function(x,bi){return '<span class="ball '+cls(x)+'" style="animation-delay:'+(gi*90+bi*55)+'ms">'+x+'</span>'}).join("")+
+        '</div></div>';
+    }).join("");
+    var d=new Date();
+    meta.textContent=d.getHours()+":"+two(d.getMinutes())+":"+two(d.getSeconds())+" 생성"+(p.v.length?" · 제외: "+p.v.sort(function(a,b){return a-b}).join(", "):"");
+  }
+
+  genBtn.addEventListener("click",generate);
+  exc.addEventListener("keydown",function(e){if(e.key==="Enter")generate()});
+  copyBtn.addEventListener("click",function(){
+    if(!games.length){err.textContent="먼저 번호를 생성해 주세요.";return}
+    var text=games.map(function(g,i){return LABELS[i]+": "+g.map(two).join(" ")}).join("\n");
+    var done=function(ok){
+      var old="📋 복사";copyBtn.textContent=ok?"✅ 복사됨":"복사 실패";
+      setTimeout(function(){copyBtn.textContent=old},1500);
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){done(true)},function(){done(false)});
+    }else done(false);
+  });
 })();
 </script>
 </body>
