@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>민원처리 현황 시각화 개선 기획서 | 기획문서</title>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --text:#14181f; --muted:#5b6472; --line:#e3e6eb;
+  --accent:#2457ff; --accent-soft:#e8eeff; --accent-ink:#ffffff;
+  --ok:#12a150; --ok-soft:#e3f6ec; --warn:#b45309; --warn-soft:#fdf1dd; --bad:#dc2626; --bad-soft:#fde8e8;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06);
+  --radius:16px;
+}
+:root[data-theme="dark"]{
+  --bg:#0d1117; --surface:#161b22; --text:#e8ecf2; --muted:#95a0b0; --line:#262d38;
+  --accent:#6c8cff; --accent-soft:#1c2540; --accent-ink:#0d1117;
+  --ok:#3ecf7a; --ok-soft:#14281d; --warn:#f0a43a; --warn-soft:#2d2314; --bad:#f06565; --bad-soft:#2f1919;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.75;-webkit-font-smoothing:antialiased;transition:background .25s,color .25s;
+}
+a{color:inherit;text-decoration:none}
+.wrap{width:min(1080px,100% - 32px);margin-inline:auto}
+#prog{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:100;transition:width .1s}
+header{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;height:58px;gap:10px}
+.back{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.92rem;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);transition:.15s}
+.back:hover{border-color:var(--accent)} .back:active{transform:scale(.95)}
+.nav .t{font-weight:800;letter-spacing:-.02em}
+.icon-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer;font-size:1rem;display:grid;place-items:center;transition:.15s}
+.icon-btn:hover{border-color:var(--accent)} .icon-btn:active{transform:scale(.92)}
+
+.hero{padding:40px 0 22px}
+.badge{display:inline-block;font-size:.8rem;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:5px 11px;border-radius:999px}
+h1{font-size:clamp(1.6rem,4.6vw,2.5rem);letter-spacing:-.035em;line-height:1.25;margin:14px 0 8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.btn{font:inherit;font-weight:600;font-size:.88rem;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;transition:transform .12s,border-color .15s}
+.btn:hover{border-color:var(--accent)} .btn:active{transform:scale(.95)}
+.btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start;padding-bottom:60px}
+.toc{position:sticky;top:78px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.toc b{display:block;font-size:.75rem;letter-spacing:.1em;color:var(--muted);margin:2px 8px 8px}
+.toc a{display:block;padding:7px 10px;border-radius:8px;font-size:.88rem;color:var(--muted);line-height:1.4;transition:.12s}
+.toc a:hover{background:var(--accent-soft);color:var(--text)}
+.toc a.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.chips{display:none}
+
+.paper{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(18px,4vw,40px);box-shadow:var(--shadow)}
+.paper h2{font-size:clamp(1.2rem,2.8vw,1.5rem);letter-spacing:-.02em;margin:38px 0 14px;padding-bottom:10px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:84px;line-height:1.35}
+.paper h2:first-of-type{margin-top:8px}
+.paper h3{font-size:1.08rem;margin:22px 0 8px}
+.paper p{margin:10px 0;color:var(--text)}
+.paper p.meta{color:var(--muted);font-size:.9rem;margin-top:0}
+.paper p.legend{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:.9rem;color:var(--text)}
+.paper strong{font-weight:700}
+.tg{display:inline-block;font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:6px;vertical-align:1px;white-space:nowrap}
+.tg.src{background:var(--ok-soft);color:var(--ok)}
+.tg.prop{background:var(--accent-soft);color:var(--accent)}
+.tg.pend{background:var(--warn-soft);color:var(--warn)}
+.tg.der{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+mark{background:var(--warn-soft);color:var(--warn);font-weight:600;padding:0 4px;border-radius:4px}
+.tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:12px;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+th,td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);line-height:1.6}
+th{background:var(--accent-soft);font-weight:700;white-space:nowrap;font-size:.85rem}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+td:first-child{font-weight:600}
+ol{margin:10px 0 10px;padding:0;list-style:none;counter-reset:n}
+ol li{counter-increment:n;position:relative;padding:8px 0 8px 40px;border-bottom:1px dashed var(--line)}
+ol li:last-child{border-bottom:none}
+ol li::before{content:counter(n);position:absolute;left:0;top:9px;width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:.82rem;display:grid;place-items:center}
+blockquote{margin:22px 0 6px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:16px 18px}
+blockquote p:first-child{margin-top:0;color:var(--accent)}
+blockquote ol li{border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
+blockquote ol li::before{background:var(--surface);color:var(--accent);border:1px solid var(--accent)}
+pre#raw{display:none;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem;line-height:1.7;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+.show-raw pre#raw{display:block}
+.show-raw #doc{display:none}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr;gap:14px}
+  .toc{display:none}
+  .chips{display:flex;gap:6px;overflow-x:auto;position:sticky;top:58px;z-index:40;padding:8px 0;background:var(--bg);-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chips a{flex:none;font-size:.82rem;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);transition:.12s}
+  .chips a.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .paper h2{scroll-margin-top:118px}
+}
+@media print{
+  header,.toc,.chips,.actions,#prog{display:none!important}
+  body{background:#fff}
+  .layout{display:block}
+  .paper{border:none;box-shadow:none;padding:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<header>
+  <div class="wrap nav">
+    <a class="back" href="index.html">← 포트폴리오</a>
+    <span class="t">기획문서</span>
+    <button class="icon-btn" id="theme" aria-label="테마 전환">🌙</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <span class="badge">기획문서 (MD)</span>
+    <h1 id="title">기획서</h1>
+    <div class="actions">
+      <button class="btn" id="bRaw" type="button">📝 원문(MD) 보기</button>
+      <button class="btn" id="bDl" type="button">⬇ .md 다운로드</button>
+      <button class="btn" id="bPrint" type="button">🖨 인쇄</button>
+    </div>
+  </div>
+
+  <nav class="chips" id="chips" aria-label="목차"></nav>
+  <div class="layout" id="layout">
+    <aside class="toc"><b>목차</b><div id="toc"></div></aside>
+    <article class="paper">
+      <div id="doc"></div>
+      <pre id="raw"></pre>
+    </article>
+  </div>
+</main>
+
+<script id="src" type="text/markdown">
+# 민원처리 현황 시각화 개선 기획서(초안)
+
+Dec 2, 2026 · @인환
+
+표기 기준: \[자료\] 기획 메모에 명시된 사실 · 추가 확인 필요 자료에 없는 사항. 이 초안은 교육용 합성자료를 기반으로 한다.
+
+## 1. 추진 배경
+
+부서별 민원 처리 현황을 월말마다 수작업으로 취합하고 있어, 이를 개선하는 시각화 사업을 검토하고자 한다. \[자료\]
+
+사업 추진 계기와 대상 범위(부서·기간·민원 규모)는 자료에 없어 추가 확인 필요.
+
+## 2. 현황 및 문제점
+
+자료에 명시된 문제는 수치 취합, 집계 기준, 우선 대응 대상 파악의 세 가지이다.
+
+| 구분 | 현황 \[자료\] | 예상되는 영향 \[제안\] |
+| --- | --- | --- |
+| 수치 취합 | 여러 파일에서 수치를 복사해 보고자료를 작성함 | 복사·옮김 과정에서 입력 오류가 생길 가능성 |
+| 집계 기준 | 부서별 집계 기준이 조금씩 달라 재확인이 반복됨 | 부서 간 수치 비교의 일관성이 낮아질 가능성 |
+| 우선 대응 대상 파악 | 긴급 민원과 장기 미처리 건을 한눈에 파악하기 어려움 | 대응 순서 판단이 늦어질 가능성 (실제 사례는 추가 확인 필요) |
+
+취합 소요 시간, 대상 부서 수, 오류 발생 사례 등 정량 현황은 자료에 없어 추가 확인 필요.
+
+## 3. 추진 목표
+
+수작업 취합 의존을 줄이고 집계 기준을 맞춰, 긴급·장기 미처리 민원을 쉽게 파악할 수 있는 시각화 체계를 마련하는 것을 목표로 한다. \[제안\]
+
+1. 보고자료 작성 절차 단순화
+2. 부서 간 집계 기준 통일
+3. 긴급·장기 미처리 민원의 가시화
+
+위 목표는 자료의 문제점과 아이디어에서 도출한 제안이다. 작성 시간 단축률 등 정량 목표는 자료에 없어 추가 확인 필요.
+
+## 4. 주요 추진과제
+
+기획 메모의 아이디어 4건에 집계 기준 정리 1건을 더해 5개 과제로 구성한다.
+
+| 과제 | 내용 | 구분 | 추가 확인 필요 |
+| --- | --- | --- | --- |
+| 공통 입력 양식 | 부서가 동일한 양식으로 처리 현황을 입력 | 자료 | 양식 입력 항목 |
+| 기본 KPI 자동 계산 | 입력값을 기준으로 기본 KPI를 자동 산출 | 자료 | KPI 항목과 산식 |
+| 부서·상태·긴급도 필터 | 조건별로 민원 현황을 선별해 조회 | 자료 | 긴급·장기 미처리 판단 기준 |
+| 월별 추이 차트 | 월별 처리 현황의 변화를 차트로 표시 | 자료 | 표시 대상 지표 |
+| 집계 기준 정리 | 공통 양식 적용 전 부서별 집계 기준을 확인·통일 | 제안 | 부서별 기준 현황 |
+
+## 5. 실행 절차
+
+자료에는 실행 절차가 없어, 아래 5단계는 일반적인 구축 순서를 따른 제안이다. \[제안\]
+
+1. 현황 파악: 부서별 입력 항목과 집계 기준 확인
+2. 기준 확정: 공통 양식 항목, KPI, 긴급·장기 미처리 판단 기준 확정. 기존 시스템 변경 필요 여부는 별도 검토 \[자료\]
+3. 양식·화면 설계: 공통 입력 양식, 필터, 월별 추이 차트 구성
+4. 시범 적용: 일부 부서에서 운영해 보고 보완
+5. 확대 적용 및 운영: 전체 부서 적용, 운영 책임 체계 마련
+
+단계별 일정, 담당, 시범 적용 대상 부서는 자료에 없어 추가 확인 필요.
+
+## 6. 기대효과
+
+자료에 성과 수치가 없어 기대효과는 정성적 수준으로만 기술한다. \[제안\]
+
+| 기대효과 | 관련 과제 |
+| --- | --- |
+| 보고자료 작성 부담 완화 기대 | 공통 입력 양식, 기본 KPI 자동 계산 |
+| 부서 간 수치 일관성 향상 기대 | 공통 입력 양식, 집계 기준 정리 |
+| 긴급·장기 미처리 민원의 조기 인지 기대 | 부서·상태·긴급도 필터 |
+| 월별 변화 추이 파악 용이 | 월별 추이 차트 |
+
+정량 효과(시간 절감, 오류 감소 등)는 추가 확인 필요.
+
+## 7. 위험요인 및 대응방안
+
+근거 열에 "자료"로 표시된 항목은 기획 메모에서 확인된 사항이며, 대응방안은 모두 제안이다.
+
+| 위험요인 | 근거 | 대응방안 \[제안\] |
+| --- | --- | --- |
+| 개인정보 노출 | 자료: 실제 개인정보는 대시보드에 표시하지 않음 | 입력 양식에서 개인정보 항목을 제외하고 건수·비율 등 집계값 중심으로 구성 |
+| 기존 시스템 변경에 따른 지연 | 자료: 별도 검토 필요 | 기존 시스템 변경 없이 가능한 범위를 먼저 설계하고, 변경 필요 여부는 별도 검토 |
+| 부서별 집계 기준 불일치 지속 | 자료: 부서별 기준이 조금씩 다름 | 양식 적용 전 집계 기준을 확정하고 부서에 공유 |
+| 부서 입력 협조 부족, 운영 중단 | 자료에 없음 (추가 확인 필요) | 운영 책임자 지정, 입력 방법 안내 |
+
+## 8. 추가 확인사항
+
+자료에서 "미정"으로 명시된 4건과, 본문 작성 중 도출된 항목을 구분해 정리한다.
+
+| 구분 | 확인 항목 | 관련 절 |
+| --- | --- | --- |
+| 자료상 미정 | 구축 일정 | 5 |
+| 자료상 미정 | 예산 | 전체 |
+| 자료상 미정 | 담당 부서 | 5, 7 |
+| 자료상 미정 | 운영 책임자 | 5, 7 |
+| 도출 항목 | 추진 계기, 대상 부서·기간·민원 규모 | 1 |
+| 도출 항목 | 취합 소요 시간, 오류 사례 등 정량 현황 | 2 |
+| 도출 항목 | 정량 목표와 정량 효과 | 3, 6 |
+| 도출 항목 | KPI 항목·산식, 긴급·장기 미처리 판단 기준 | 4 |
+| 도출 항목 | 부서별 집계 기준 현황과 통일안 | 4, 7 |
+| 도출 항목 | 기존 시스템 변경 검토 범위와 시점 | 5, 7 |
+
+> **의사결정이 필요한 사항**
+>
+> 1. 담당 부서와 운영 책임자 지정
+> 2. 예산 확보 방식과 규모 확정
+> 3. 구축 일정과 시범 적용 대상 부서 결정
+> 4. KPI 항목과 긴급·장기 미처리 판단 기준 확정
+> 5. 기존 시스템 변경 없이 시작할지, 변경 검토를 병행할지 결정
+</script>
+
+<script>
+(function(){
+  var SRC=document.getElementById("src").textContent.replace(/^\s+|\s+$/g,"");
+  var doc=document.getElementById("doc");
+
+  function esc(s){return s.replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+  function plain(s){return esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\\([\[\]])/g,"$1")}
+  function inl(s){
+    s=esc(s);
+    s=s.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+    s=s.replace(/\\?\[자료\\?\]/g,'<span class="tg src">자료</span>');
+    s=s.replace(/\\?\[제안\\?\]/g,'<span class="tg prop">제안</span>');
+    s=s.replace(/추가 확인 필요/g,"<mark>추가 확인 필요</mark>");
+    return s;
+  }
+  function cell(c,head){
+    var t=c.trim();
+    if(head)return plain(t.replace(/\\?\[자료\\?\]/g,"[자료]").replace(/\\?\[제안\\?\]/g,"[제안]")).replace(/\[자료\]/,'<span class="tg src">자료</span>').replace(/\[제안\]/,'<span class="tg prop">제안</span>');
+    if(t==="자료")return '<span class="tg src">자료</span>';
+    if(t==="제안")return '<span class="tg prop">제안</span>';
+    if(t==="자료상 미정")return '<span class="tg pend">자료상 미정</span>';
+    if(t==="도출 항목")return '<span class="tg der">도출 항목</span>';
+    return inl(t);
+  }
+  function split(row){
+    return row.trim().replace(/^\|/,"").replace(/\|$/,"").split("|");
+  }
+
+  var toc=[],ctx={pn:0,sec:false,title:""};
+
+  function blocks(lines){
+    var html="",i=0,m;
+    while(i<lines.length){
+      var l=lines[i];
+      if(!l.trim()){i++;continue}
+
+      if((m=l.match(/^(#{1,3})\s+(.*)$/))){
+        var lv=m[1].length,txt=m[2];
+        if(lv===1){ctx.title=txt}
+        else if(lv===2){ctx.sec=true;var id="s"+(toc.length+1);toc.push({id:id,t:txt});html+='<h2 id="'+id+'">'+inl(txt)+'</h2>'}
+        else html+='<h3>'+inl(txt)+'</h3>';
+        i++;continue;
+      }
+
+      if(/^\|/.test(l)&&lines[i+1]&&/^\|[\s:|-]+$/.test(lines[i+1].trim())){
+        var head=split(l),rows=[];i+=2;
+        while(i<lines.length&&/^\|/.test(lines[i])){rows.push(split(lines[i]));i++}
+        html+='<div class="tbl"><table><thead><tr>'+head.map(function(h){return '<th>'+cell(h,true)+'</th>'}).join("")+'</tr></thead><tbody>'+
+          rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+cell(c)+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>';
+        continue;
+      }
+
+      if(/^>/.test(l)){
+        var inner=[];
+        while(i<lines.length&&/^>/.test(lines[i])){inner.push(lines[i].replace(/^>\s?/,""));i++}
+        html+='<blockquote>'+blocks(inner)+'</blockquote>';
+        continue;
+      }
+
+      if(/^\d+\.\s/.test(l)){
+        var items=[];
+        while(i<lines.length&&/^\d+\.\s/.test(lines[i])){items.push(lines[i].replace(/^\d+\.\s+/,""));i++}
+        html+='<ol>'+items.map(function(x){return '<li>'+inl(x)+'</li>'}).join("")+'</ol>';
+        continue;
+      }
+
+      var para=[];
+      while(i<lines.length&&lines[i].trim()&&!/^(#{1,3}\s|\||>|\d+\.\s)/.test(lines[i])){para.push(lines[i]);i++}
+      var cls="";
+      if(!ctx.sec){cls=ctx.pn===0?' class="meta"':ctx.pn===1?' class="legend"':'';ctx.pn++}
+      html+='<p'+cls+'>'+inl(para.join(" "))+'</p>';
+    }
+    return html;
+  }
+
+  doc.innerHTML=blocks(SRC.split(/\r?\n/));
+  document.getElementById("title").textContent=ctx.title||"기획서";
+  document.title=(ctx.title||"기획서")+" | 기획문서";
+  document.getElementById("raw").textContent=SRC;
+
+  // 목차
+  var tocEl=document.getElementById("toc"),chips=document.getElementById("chips");
+  tocEl.innerHTML=toc.map(function(t){return '<a href="#'+t.id+'" data-id="'+t.id+'">'+esc(t.t)+'</a>'}).join("");
+  chips.innerHTML=toc.map(function(t){return '<a href="#'+t.id+'" data-id="'+t.id+'">'+esc(t.t.replace(/^\d+\.\s*/,""))+'</a>'}).join("");
+
+  var all=[].slice.call(document.querySelectorAll("#toc a,#chips a"));
+  var heads=toc.map(function(t){return document.getElementById(t.id)});
+  var prog=document.getElementById("prog");
+  function spy(){
+    var y=scrollY+140,cur=-1;
+    heads.forEach(function(h,i){if(h&&h.offsetTop+h.offsetParent.offsetTop<=y)cur=i});
+    all.forEach(function(a){a.classList.toggle("on",toc[cur]&&a.dataset.id===toc[cur].id)});
+    var max=document.documentElement.scrollHeight-innerHeight;
+    prog.style.width=(max>0?Math.min(100,scrollY/max*100):0)+"%";
+    var on=chips.querySelector("a.on");
+    if(on&&chips.scrollWidth>chips.clientWidth){chips.scrollTo({left:on.offsetLeft-20,behavior:"smooth"})}
+  }
+  var tick=false;
+  addEventListener("scroll",function(){if(!tick){tick=true;requestAnimationFrame(function(){spy();tick=false})}},{passive:true});
+  spy();
+
+  // 버튼
+  var layout=document.getElementById("layout"),bRaw=document.getElementById("bRaw");
+  bRaw.addEventListener("click",function(){
+    var on=layout.classList.toggle("show-raw");
+    bRaw.classList.toggle("on",on);
+    bRaw.textContent=on?"📖 문서로 보기":"📝 원문(MD) 보기";
+    scrollTo({top:0});
+  });
+  document.getElementById("bDl").addEventListener("click",function(){
+    var blob=new Blob([SRC+"\n"],{type:"text/markdown;charset=utf-8"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="민원처리.md";
+    document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+  });
+  document.getElementById("bPrint").addEventListener("click",function(){
+    if(layout.classList.contains("show-raw"))bRaw.click();
+    window.print();
+  });
+
+  // 테마
+  var root=document.documentElement,TK="portfolio-theme",btn=document.getElementById("theme");
+  function setTheme(t){root.setAttribute("data-theme",t);btn.textContent=t==="dark"?"☀️":"🌙"}
+  var sv=null;try{sv=localStorage.getItem(TK)}catch(e){}
+  setTheme(sv||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));
+  btn.addEventListener("click",function(){var n=root.getAttribute("data-theme")==="dark"?"light":"dark";setTheme(n);try{localStorage.setItem(TK,n)}catch(e){}});
+})();
+</script>
+</body>
+</html>
